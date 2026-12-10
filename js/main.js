@@ -18,7 +18,9 @@ function syncControls() {
   const busy = starting || phase === 'calibration';
   $('calibrate').disabled = busy || !connected;
   $('ask').disabled = busy || !connected || !baseline.length;
-  $('endSession').hidden = !connected || phase !== 'monitor';
+  const recording = connected && phase === 'monitor';
+  $('endSession').hidden = !recording && (starting || endedAt === null || !baseline.length);
+  $('endSession').textContent = recording ? '结束记录' : '本次报告';
   $('liveSource').disabled = starting;
   $('liveSource').textContent = starting ? '正在连接…' : connected ? '断开设备' : '连接摄像头和麦克风';
   $('liveSource').classList.toggle('primary',!connected);
@@ -152,7 +154,7 @@ function ask(t) {
 }
 $('ask').onclick = () => ask(performance.now());
 $('endSession').onclick = () => {
-  disconnect('记录已结束，可以导出本次报告。');
+  if (connected) disconnect('记录已结束，可以导出本次报告。');
   $('reportDialog').showModal();
 };
 
@@ -248,7 +250,7 @@ function update(t) {
   else if (phase === 'monitor') monitor(t,z,raw,{vision:currentFace && t-currentFace.t <= 400 ? {shape:currentFace.shape,pose:currentFace.pose} : null, audio:currentAudio ?? null});
 }
 
-for (const format of ['md','json']) $(format).onclick = () => download(format,{
+for (const format of ['txt','json']) $(format).onclick = () => download(format,{
   source:'摄像头与麦克风',
   baseline,
   questions:questions.map(({time,text,mark}) => ({time,text,latency:mark.latency})),

@@ -90,7 +90,6 @@ export function createUI() {
   }
   buttons.forEach(button => button.onclick = () => view(button.dataset.view));
   $('evidenceButton').onclick = () => $('evidenceDialog').showModal();
-  $('reportButton').onclick = () => $('reportDialog').showModal();
   return {
     view,
     features(z) { bars.forEach((item,i) => updateBar(item,z[i],6,' σ')); },
@@ -132,7 +131,6 @@ export function capture() {
   return image.toDataURL('image/jpeg',0.74);
 }
 
-const safeMarkdown = value => String(value).replace(/[\r\n]+/g,' ').replace(/[&<>|\\`*_\[\]#~!]/g, char => '&#' + char.charCodeAt(0) + ';');
 
 function summarizeScores(rows) {
   let first = null;
@@ -149,7 +147,7 @@ function summarizeScores(rows) {
 
 function questionRows(questions, telemetry) {
   let cursor = 0;
-  return questions.map((question,i) => {
+  return questions.flatMap((question,i) => {
     const end = questions[i + 1]?.time ?? Infinity;
     while (cursor < telemetry.length && telemetry[cursor].time < question.time) cursor++;
     const start = cursor;
@@ -158,76 +156,82 @@ function questionRows(questions, telemetry) {
     const onset = question.latency === null ? '未检测到' : elapsed(question.time + question.latency);
     const latency = question.latency === null ? '—' : elapsed(question.latency);
     const high = peak ? peak.stress.toFixed(0) + ' / 100（第 ' + elapsed(peak.time) + '）' : '无有效读数';
-    return '| ' + safeMarkdown(question.text) + ' | ' + elapsed(question.time) + ' | ' + onset + ' | ' + latency + ' | ' + high + ' |';
+    return [
+      (i + 1) + '. ' + cleanLine(question.text),
+      '  点击计时时刻：' + elapsed(question.time) + '；检测到开口：' + onset + '；回答潜伏期：' + latency,
+      '  本题最高指数：' + high,
+      ''
+    ];
   });
 }
 
-function markdown(data) {
+function cleanLine(value) {
+  return String(value).replace(/[\r\n\t\u2028\u2029]+/g,' ');
+}
+
+function textReport(data) {
   const {first,last,peak} = summarizeScores(data.telemetry);
   const answered = data.questions.filter(question => Number.isFinite(question.latency)).length;
   const peakText = peak ? peak.stress.toFixed(0) + ' / 100，出现在会话第 ' + elapsed(peak.time) : '无有效读数';
   const interval = first ? '从第 ' + elapsed(first.time) + ' 到第 ' + elapsed(last.time) : '暂无有效读数';
   return [
-    '# VeriPulse AI · 音画监测报告',
+    'VeriPulse AI · 音画监测报告',
     '',
-    '## 本次记录',
+    '一、本次记录',
     '',
-    '- 数据来源：' + data.source,
-    '- 个人基线：' + (data.baseline.length ? '已完成 10 秒校准' : '未完成校准'),
-    '- 压力指数有效读数的首末时间：' + interval,
-    '- 提问：' + data.questions.length + ' 次，检测到 ' + answered + ' 次回答起点。',
-    '- 最高压力指数：' + peakText,
-    '- 峰值抓拍：' + data.events.length + ' 条。',
+    '数据来源：' + data.source,
+    '个人基线：' + (data.baseline.length ? '已完成 10 秒校准' : '未完成校准'),
+    '压力指数有效读数的首末时间：' + interval,
+    '提问：' + data.questions.length + ' 次，检测到 ' + answered + ' 次回答起点。',
+    '最高压力指数：' + peakText,
+    '峰值抓拍：' + data.events.length + ' 条。',
     '',
     '这些读数描述相对个人基线的音画变化，不能用于判断回答真假。',
     '',
-    '## 按提问查看',
+    '二、按提问查看',
     '',
     ...(data.questions.length ? [
       '时间从当前会话开始计算。每道题的最高指数取自标记后至下一道题标记前的有效读数。',
       '',
-      '| 问题 | 问完并点击的时刻 | 检测到开口的时刻 | 回答潜伏期 | 本题最高指数 |',
-      '| --- | ---: | ---: | ---: | --- |',
       ...questionRows(data.questions,data.telemetry)
     ] : ['本次会话没有标记提问。']),
     '',
-    '## 峰值抓拍记录',
+    '三、峰值抓拍记录',
     '',
     ...(data.events.length ? [
-      '| 会话时刻 | 压力指数 | 当时关联的问题 | 主要信号变化 |',
-      '| ---: | ---: | --- | --- |',
-      ...data.events.map(event => '| ' + elapsed(event.time) + ' | ' + event.score.toFixed(0) + ' / 100 | ' +
-        safeMarkdown(event.question) + ' | ' + (event.reasons.map(safeMarkdown).join('；') || '暂无单项说明') + ' |'),
-      '',
+      ...data.events.flatMap(event => [
+        '第 ' + elapsed(event.time) + '，压力指数 ' + event.score.toFixed(0) + ' / 100',
+        '  当时关联的问题：' + cleanLine(event.question),
+        '  主要信号变化：' + (event.reasons.map(cleanLine).join('；') || '暂无单项说明'),
+        ''
+      ]),
       ...(data.events.some(event => event.image) ? ['抓拍图像可在同一会话的 JSON 导出中查看。'] : [])
     ] : ['本次未达到抓拍条件。']),
     '',
-    '## 术语说明',
+    '四、术语说明',
     '',
-    '| 术语 | 读法 |',
-    '| --- | --- |',
-    '| 个人基线 | 用约 10 秒平常说话的音画信号，建立本次会话的个人参照。 |',
-    '| 特征偏离（Z-Score，单位 σ） | 表示当前特征距校准均值多少个标准差。+2σ 表示高出 2 个标准差，−2σ 表示低 2 个标准差。 |',
-    '| 基频（F0，单位 Hz） | 估计声音每秒振动的次数，用来描述音调。 |',
-    '| 语音活动检测（VAD） | 根据麦克风信号估计何时开始发声、何时停顿。背景噪声可能影响判定。 |',
-    '| 回答潜伏期 | 从提问者点击计时到系统检测到下一次开口的间隔。未检出时不填数值。 |',
-    '| 认知压力指数（0–100） | 把视觉和音频特征相对基线的变化合成一个分数。分数越高，表示系统观察到的偏离越明显。 |',
-    '| 峰值抓拍 | 指数超过 70 并持续至少 0.6 秒时保存的画面及信号说明。最高指数可能未满足抓拍条件。 |',
+    '个人基线：用约 10 秒平常说话的音画信号，建立本次会话的个人参照。',
+    '特征偏离（Z-Score，单位 σ）：当前特征距校准均值多少个标准差。+2σ 表示高出 2 个标准差，−2σ 表示低 2 个标准差。',
+    '基频（F0，单位 Hz）：估计声音每秒振动的次数，用来描述音调。',
+    '语音活动检测（VAD）：根据麦克风信号估计何时开始发声、何时停顿。背景噪声可能影响判定。',
+    '回答潜伏期：从提问者点击计时到系统检测到下一次开口的间隔。未检出时不填数值。',
+    '认知压力指数（0–100）：把视觉和音频特征相对基线的变化合成一个分数。分数越高，表示系统观察到的偏离越明显。',
+    '峰值抓拍：指数超过 70 并持续至少 0.6 秒时保存的画面及信号说明。最高指数可能未满足抓拍条件。',
     '',
-    '## 个人基线明细',
+    '五、个人基线明细',
     '',
-    ...(data.baseline.length ? [
-      '| 特征 | 校准均值 | 标准差 | 有效帧 |',
-      '| --- | ---: | ---: | ---: |',
-      ...data.baseline.map(({mean,sigma,count},i) => '| ' + labels[i] + ' | ' + (mean?.toFixed(4) ?? '—') + ' | ' + (sigma?.toFixed(4) ?? '—') + ' | ' + count + ' |')
-    ] : ['尚未完成个人基线校准。'])
-  ].join('\n');
+    ...(data.baseline.length ? data.baseline.map(({mean,sigma,count},i) =>
+      labels[i] + '：校准均值 ' + (mean?.toFixed(4) ?? '—') + '；标准差 ' +
+      (sigma?.toFixed(4) ?? '—') + '；有效帧 ' + count
+    ) : ['尚未完成个人基线校准。']),
+    ''
+  ].join('\r\n');
 }
 
 
 export function download(format,data) {
-  const content = format === 'json' ? JSON.stringify(data,null,2) : markdown(data);
-  const url = URL.createObjectURL(new Blob([content],{type:format === 'json' ? 'application/json' : 'text/markdown;charset=utf-8'}));
+  const content = format === 'json' ? JSON.stringify(data,null,2) : '\uFEFF' + textReport(data);
+  const url = URL.createObjectURL(new Blob([content],{type:format === 'json' ? 'application/json' : 'text/plain;charset=utf-8'}));
   const anchor = element('a');
   anchor.href = url; anchor.download = 'veripulse-report.' + format;
   document.body.append(anchor); anchor.click(); anchor.remove();
