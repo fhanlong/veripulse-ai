@@ -103,9 +103,12 @@ $('liveSource').onclick = async () => {
   status('正在请求摄像头和麦克风权限。');
   $('sourceStatus').textContent = '正在连接';
   let timer;
-  const expired = new Promise((_, reject) => {
-    timer = setTimeout(() => reject(new DOMException('设备连接超时','TimeoutError')),25000);
-  });
+  function deadline(ms, message) {
+    clearTimeout(timer);
+    return new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new DOMException(message,'TimeoutError')),ms);
+    });
+  }
   try {
     context = new (window.AudioContext || window.webkitAudioContext)();
     const resumed = context.resume().then(() => true, () => false);
@@ -116,24 +119,26 @@ $('liveSource').onclick = async () => {
     void opening.then(incoming => {
       if (attempt !== generation) incoming.getTracks().forEach(track => track.stop());
     }, () => {});
-    const incoming = await Promise.race([opening, expired]);
+    const deviceDeadline = deadline(25000,'设备连接超时');
+    const incoming = await Promise.race([opening, deviceDeadline]);
     if (attempt !== generation) return;
     stream = incoming;
     status('已连接设备，正在启动音画预览。');
     syncControls();
     const ended = () => { if (attempt === generation) useDemo('设备连接已中断，已切回模拟器。'); };
     stream.getTracks().forEach(track => track.addEventListener('ended', ended, {once:true}));
-    if (!await Promise.race([resumed,expired])) throw new Error('音频初始化失败');
+    if (!await Promise.race([resumed,deviceDeadline])) throw new Error('音频初始化失败');
     if (attempt !== generation) return;
     audio = createAudio(context,stream);
     $('video').srcObject = stream;
     $('video').muted = true;
-    await Promise.race([$('video').play(), expired]);
+    await Promise.race([$('video').play(), deviceDeadline]);
     if (attempt !== generation) return;
     status('音画预览已启动，正在加载 MediaPipe 视觉模型。');
     const loading = createVision($('video'),$('mesh'));
     void loading.then(detector => { if (attempt !== generation) detector.close(); }, () => {});
-    const detector = await Promise.race([loading, expired]);
+    const modelDeadline = deadline(60000,'MediaPipe 视觉模型加载超时');
+    const detector = await Promise.race([loading, modelDeadline]);
     if (attempt !== generation) return;
     vision = detector;
     starting = false;
@@ -143,7 +148,7 @@ $('liveSource').onclick = async () => {
     if (attempt !== generation) return;
     const message = error.name === 'NotAllowedError' ? '设备权限未授予' :
       error.name === 'NotFoundError' ? '没有找到摄像头或麦克风' :
-      error.name === 'TimeoutError' ? '设备连接超时' : '设备或视觉模型加载失败';
+      error.name === 'TimeoutError' ? error.message : '设备或视觉模型加载失败';
     useDemo(message + '，可继续使用模拟器。');
   } finally {
     clearTimeout(timer);
