@@ -104,12 +104,13 @@ progress { width: 80px; flex: 0 1 80px; accent-color: var(--green); }
   flex: 1;
   min-height: 0;
   position: relative;
+  overflow: hidden;
   background: radial-gradient(ellipse, #17433f 0, transparent 74%),
     repeating-linear-gradient(0deg, transparent 0 23px, #213942 24px),
     repeating-linear-gradient(90deg, #0c1821 0 23px, #213942 24px);
 }
 .placeholder { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px; text-align: center; color: var(--muted); }
-.view video, .view canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.view video, .view canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .view video, #mesh { transform: scaleX(-1); }
 .readouts { display: grid; grid-template-columns: repeat(2, 1fr); border-top: 1px solid var(--line); }
 .readouts > div { padding: 8px 12px; color: var(--muted); font-size: 12px; }
