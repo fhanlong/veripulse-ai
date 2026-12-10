@@ -1,56 +1,36 @@
 import {createAudio} from './audio.js';
 import {Demo, drawAvatar} from './demo.js';
 import {Features, calibrate, normalize, labels} from './features.js';
-import {Fusion, contributions, train, predict} from './ml.js';
+import {Fusion, contributions} from './ml.js';
 import {createVision} from './vision.js';
 import {$, capture, createUI, download, drawChart, elapsed} from './ui.js';
 
 const ui = createUI();
 const demo = new Demo();
-const scenarioButtons = Array.from($('scenarios').querySelectorAll('button'));
 const empty = () => Array(8).fill(null);
 let source = 'demo', starting = false, generation = 0;
 let stream, context, vision, audio;
-let engine, fusion, epoch, baseline, model, phase, trace, events, questions;
+let engine, fusion, epoch, baseline, phase, trace, events, questions;
 let lastAudio, lastFeature, lastDraw, highSince, lastCapture, peak;
 let currentAudio, currentFace, job;
 const status = message => { $('status').textContent = message; };
-const minimumTrainingFrames = 8;
 const baselinePrompt = '请平静说出今天的早餐和现在的时间，并继续用平常语速描述一件日常小事。';
-const trainingPrompts = [
-  '真实陈述：说出你今天到过的一个地点。',
-  '编造陈述：假装你今天去过月球，描述看到的景象。',
-  '真实陈述：描述你身边的一件物品。',
-  '编造陈述：虚构你收到神秘包裹的经过。',
-  '真实陈述：说说你最近吃过的一顿饭。',
-  '编造陈述：假装你昨天乘潜艇旅行，描述一路所见。'
-];
 
 function syncControls() {
-  const busy = starting || phase === 'calibration' || phase === 'training';
+  const busy = starting || phase === 'calibration';
   $('calibrate').disabled = busy;
-  $('train').disabled = busy || !baseline.length;
-  $('trainingLength').disabled = busy;
   $('ask').disabled = busy || !baseline.length;
-  $('model').disabled = busy || !baseline.length;
-  $('scenarios').hidden = source !== 'demo';
   $('demoSource').setAttribute('aria-pressed', String(source === 'demo' && !starting));
   $('liveSource').setAttribute('aria-pressed', String(source === 'live' || starting));
   $('liveSource').disabled = starting || source === 'live';
   $('video').hidden = source !== 'live' && !(starting && stream);
   $('mesh').hidden = source !== 'live';
   $('avatar').hidden = source !== 'demo' || Boolean(starting && stream);
-  ['step1','step2','step3'].forEach((id,i) => $(id).classList.toggle('active',
-    i === (phase === 'training' ? 1 : phase === 'monitor' ? 2 : 0)));
-  scenarioButtons.forEach((button,i) => {
-    button.disabled = busy;
-    button.setAttribute('aria-pressed',String(demo.scenario === i));
-  });
 }
 
 function setPhase(next, message) {
   phase = next;
-  $('progress').hidden = !['calibration','training'].includes(next);
+  $('progress').hidden = next !== 'calibration';
   $('progress').value = 0;
   status(message);
   syncControls();
@@ -58,16 +38,15 @@ function setPhase(next, message) {
 
 function reset(t) {
   engine = new Features(); fusion = new Fusion();
-  epoch = t; baseline = []; model = null; trace = []; events = []; questions = [];
+  epoch = t; baseline = []; trace = []; events = []; questions = [];
   currentAudio = currentFace = null; job = null; peak = null; highSince = null;
   lastAudio = lastFeature = lastDraw = lastCapture = -Infinity;
   demo.silenceUntil = 0; demo.set(0,t);
-  ui.events(events); ui.model(null); ui.features(empty());
+  ui.events(events); ui.features(empty());
   $('score').textContent = '—';
-  $('sync').textContent = '等待校准';
   $('sourceStatus').textContent = source === 'demo' ? '模拟信号在线' : '真实设备在线';
   $('sensorBadge').textContent = source === 'demo' ? '合成输入' : '端侧视觉 · ' + vision.delegate;
-  setPhase('ready', source === 'demo' ? '模拟器已就绪。先采集个人基线，再提问或训练模型。' : '摄像头和麦克风已连接，可以开始校准。');
+  setPhase('ready', source === 'demo' ? '模拟器已就绪。先校准，再提问。' : '摄像头和麦克风已连接，可以开始校准。');
 }
 
 function closeMedia() {
@@ -88,7 +67,7 @@ function useDemo(message) {
   }
   $('sourceStatus').textContent = '模拟信号在线';
   syncControls();
-  if (message && phase !== 'calibration' && phase !== 'training') status(message);
+  if (message && phase !== 'calibration') status(message);
 }
 
 $('demoSource').onclick = () => useDemo('当前使用内置模拟器。');
@@ -97,9 +76,10 @@ $('liveSource').onclick = async () => {
     useDemo('真实模式需要 HTTPS 或 localhost，以及支持音视频采集的浏览器。模拟器可继续使用。');
     return;
   }
-  if (phase === 'calibration' || phase === 'training') return;
+  if (phase === 'calibration') return;
   const attempt = ++generation;
   starting = true;
+  ui.view('sensor');
   syncControls();
   status('正在请求摄像头和麦克风权限。');
   $('sourceStatus').textContent = '正在连接';
@@ -161,15 +141,7 @@ $('calibrate').onclick = () => {
   const t = performance.now();
   reset(t);
   job = {start:t, rows:[]};
-  setPhase('calibration',baselinePrompt);
-};
-$('train').onclick = () => {
-  if (!baseline.length) return;
-  const t = performance.now();
-  job = {count:Number($('trainingLength').value), segment:0, segmentStarted:null, waitStarted:t,
-    samples:[], groups:[], current:[], retried:false};
-  if (source === 'demo') demo.set(0,t);
-  setPhase('training','第 1 / ' + job.count + ' 段 · 等待有效音画。');
+  setPhase('calibration',source === 'live' ? baselinePrompt : '正在采集模拟基线。');
 };
 
 function ask(t) {
@@ -177,22 +149,28 @@ function ask(t) {
   if (!text) { status('请输入提问内容。'); $('question').focus(); return; }
   const mark = engine.mark(t);
   questions.push({t, time:t-epoch, text, mark});
-  if (source === 'demo') demo.mark(t);
+  if (source === 'demo') {
+    demo.set(1,t);
+    demo.mark(t);
+  }
+  ui.view('telemetry');
   status('已标记提问结束时刻。等待下一次语音起点。');
 }
 $('ask').onclick = () => ask(performance.now());
 
-scenarioButtons.forEach((button,i) => button.onclick = () => {
-  demo.set(i,performance.now());
-  syncControls();
-  status('当前模拟剧情：' + button.textContent + '。');
-});
 
 function calibration(t, raw) {
   const age = t - job.start;
   $('progress').value = Math.min(1, age / 10000);
   if (age >= 1000) job.rows.push(raw);
-  if (age < 10000) return;
+  if (age < 10000) {
+    const left = Math.ceil((10000 - age) / 1000);
+    if (job.left !== left) {
+      job.left = left;
+      status('校准剩余 ' + left + ' 秒。' + (source === 'live' ? '请继续平静说话。' : '正在采集模拟基线。'));
+    }
+    return;
+  }
   const result = calibrate(job.rows);
   job = null;
   if (result.some(entry => entry.sigma === null)) {
@@ -201,75 +179,14 @@ function calibration(t, raw) {
     return;
   }
   baseline = result;
-  setPhase('monitor','基线已建立。现在可以提问、切换剧情，或训练个性化模型。');
-}
-
-function training(t, z) {
-  if (job.segmentStarted === null) {
-    if (z.slice(0,5).every(Number.isFinite) && z[5] !== null) {
-      job.segmentStarted = t;
-      status('第 ' + (job.segment + 1) + ' / ' + job.count + ' 段 · ' + trainingPrompts[job.segment]);
-    } else if (t - job.waitStarted >= 18000) {
-      const segment = job.segment + 1;
-      job = null;
-      setPhase('monitor','样本不足：第 ' + segment + ' 段未检测到有效音画。请保持面部入镜并重试。');
-    }
-    return;
-  }
-
-  const age = t - job.segmentStarted;
-  $('progress').value = (job.segment + Math.min(age / 5000,1)) / job.count;
-  if (age < 5000) {
-    if (age > 800 && z.slice(0,5).every(Number.isFinite) && z[5] !== null) {
-      job.current.push({row:z,label:job.segment % 2});
-      if (job.current.length === minimumTrainingFrames) {
-        status('第 ' + (job.segment + 1) + ' / ' + job.count + ' 段 · ' + trainingPrompts[job.segment] + ' 样本已达标，请继续说到换题。');
-      }
-    }
-    return;
-  }
-
-  if (job.current.length < minimumTrainingFrames) {
-    if (job.retried) {
-      const segment = job.segment + 1, frames = job.current.length;
-      job = null;
-      setPhase('monitor','样本不足：第 ' + segment + ' 段补录仅采到 ' + frames + ' 帧。请保持面部入镜并重试。');
-      return;
-    }
-    job.retried = true;
-    status('第 ' + (job.segment + 1) + ' 段需要补录。保持面部入镜，题目出现后继续说。');
-  } else {
-    job.samples.push(...job.current);
-    job.groups.push({label:job.segment % 2, frames:job.current.length});
-    job.segment++;
-    job.retried = false;
-    if (job.segment === job.count) {
-      model = {...train(job.samples), segments:job.groups};
-      job = null;
-      if (source === 'demo') demo.set(0,t);
-      ui.model(model);
-      setPhase('monitor','训练完成。可在推理模式中切换至个性化模型。');
-      return;
-    }
-    status('第 ' + (job.segment + 1) + ' / ' + job.count + ' 段 · 等待有效音画。');
-  }
-  job.current = [];
-  job.segmentStarted = null;
-  job.waitStarted = t;
-  engine = new Features();
-  if (source === 'demo') demo.set(job.segment % 2 === 0 ? 0 : 1 + (Math.floor(job.segment / 2) % 2),t);
+  setPhase('monitor','基线已建立，可以提问并计时。');
 }
 
 function monitor(t,z,raw,signals) {
   const prediction = fusion.update(t,z);
-  const personal = $('model').value === 'personal' && model;
-  const probability = model && z.slice(0,5).every(Number.isFinite) && z[5] !== null ? predict(model,z) : null;
-  if (model) $('probability').textContent = !personal ? '切换至个性化模型查看实时概率。' : probability === null ? '等待足够音画特征' : '编造标签概率 ' + (probability * 100).toFixed(1) + '%';
-  const mode = personal ? '个性化模型' : '多模态融合';
-  const {stress:score, visual, audio:voice, sync} = prediction;
+  const {stress:score, visual, audio:voice} = prediction;
   $('score').textContent = score === null ? '—' : score.toFixed(0);
-  $('sync').textContent = sync ? '音画异常同步' : visual === null || voice === null ? '信号不完整' : '音画信号在线';
-  trace.push({t,time:t-epoch,stress:score,visual,audio:voice,z,raw,signals,mode,probability:personal ? probability : null});
+  trace.push({t,time:t-epoch,stress:score,visual,audio:voice,z,raw,signals});
   if (!(score > 70)) { highSince = null; peak = null; return; }
   highSince ??= t;
   if (t - lastCapture < 5000) return;
@@ -285,7 +202,7 @@ function monitor(t,z,raw,signals) {
     });
     const latency = question?.mark.latency;
     if (latency != null) reasons.unshift('回答潜伏期 ' + elapsed(latency));
-    peak = {time:t-epoch,score,z,question:question?.text ?? '未标记提问',reasons,image:capture(source),model:mode};
+    peak = {time:t-epoch,score,z,question:question?.text ?? '未标记提问',reasons,image:capture(source)};
   }
   if (t - highSince < 600) return;
   events.push(peak);
@@ -294,6 +211,7 @@ function monitor(t,z,raw,signals) {
 }
 
 function update(t) {
+  if (source === 'demo' && demo.scenario && t - demo.start > 9000) demo.set(0,t);
   const sample = source === 'demo' ? demo.sample(t) : null;
   let face;
   try {
@@ -326,20 +244,17 @@ function update(t) {
   const raw = engine.read(t);
   const z = baseline.length ? normalize(raw,baseline) : empty();
   ui.features(z);
-  const seconds = Math.floor((t-epoch)/1000);
-  $('clock').textContent = [Math.floor(seconds/60),seconds%60].map(n => String(n).padStart(2,'0')).join(':');
   $('vad').textContent = currentAudio ? (currentAudio.speaking ? '发声中' : '静音') : '—';
   $('pitch').textContent = currentAudio?.f0 ? currentAudio.f0.toFixed(0) + ' Hz' : '—';
   const marked = questions.at(-1)?.mark;
   $('latency').textContent = marked ? (marked.latency === null ? '等待发声' : marked.latency.toFixed(0) + ' ms') : '—';
   if (phase === 'calibration') calibration(t,raw);
-  else if (phase === 'training') training(t,z);
   else if (phase === 'monitor') monitor(t,z,raw,{vision:currentFace && t-currentFace.t <= 400 ? {shape:currentFace.shape,pose:currentFace.pose} : null, audio:currentAudio ?? null});
 }
 
 for (const format of ['md','json']) $(format).onclick = () => download(format,{
   source:source === 'demo' ? '内置模拟器' : '摄像头与麦克风',
-  baseline, model,
+  baseline,
   questions:questions.map(({time,text,mark}) => ({time,text,latency:mark.latency})),
   events, telemetry:trace.map(({t,...row}) => row)
 });

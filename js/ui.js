@@ -95,27 +95,22 @@ export function createUI() {
   }
   $('next').onclick = next;
   next();
+  const dashboard = document.querySelector('.dashboard');
+  const buttons = Array.from($('views').querySelectorAll('button'));
+  function view(name) {
+    dashboard.dataset.view = name;
+    buttons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.view === name)));
+  }
+  buttons.forEach(button => button.onclick = () => view(button.dataset.view));
+  $('evidenceButton').onclick = () => $('evidenceDialog').showModal();
+  $('reportButton').onclick = () => $('reportDialog').showModal();
   return {
-    next,
+    view,
     features(z) { bars.forEach((item,i) => updateBar(item,z[i],6,' σ')); },
-    model(model) {
-      $('modelStats').hidden = !model;
-      $('model').options[1].disabled = !model;
-      $('weights').replaceChildren();
-      $('probability').textContent = '';
-      if (!model) { $('model').value = 'fusion'; return; }
-      $('accuracy').textContent = '训练集准确率 ' + (100 * model.accuracy).toFixed(1) + '% · ' + model.count + ' 帧 · ' + model.elapsed.toFixed(1) + ' 毫秒';
-      const max = Math.max(0.01, ...model.weights.map(Math.abs));
-      model.weights.map((value,i) => ({value, label:labels[i]})).sort((a,b) => Math.abs(b.value)-Math.abs(a.value)).forEach(({value,label}) => {
-        const item = bar(label);
-        updateBar(item,value,max,'');
-        $('weights').append(item.row);
-      });
-    },
     events(events) {
-      $('eventCount').textContent = events.length + ' 条事件 · 指数超过 70 并持续 0.6 秒时抓拍';
+      $('eventCount').textContent = events.length;
       $('gallery').replaceChildren();
-      if (!events.length) $('gallery').append(element('p','暂无抓拍。校准后可试用「紧张停顿」或「强装镇定」。','empty'));
+      if (!events.length) $('gallery').append(element('p','暂无抓拍。综合压力超过 70 并持续至少 0.6 秒时自动记录。','empty'));
       for (const event of events.toReversed()) {
         const card = element('article',undefined,'event');
         if (event.image) {
@@ -153,19 +148,15 @@ export function capture(mode) {
 const safeMarkdown = value => String(value).replace(/[\r\n]+/g,' ').replace(/[&<>|\\`*_\[\]#~!]/g, char => '&#' + char.charCodeAt(0) + ';');
 
 function markdown(data) {
-  const model = data.model;
   return [
     '# VeriPulse AI · 审讯分析报告', '', '数据源：' + data.source,
     '测量对象：认知负荷、生理唤醒与基线偏离的代理信号。结果不能作为司法或事实测谎依据。',
     '', '## 个人基线', '', '| 特征 | 均值 | 标准差 | 有效帧 |', '| --- | ---: | ---: | ---: |',
     ...data.baseline.map(({mean,sigma,count},i) => '| ' + labels[i] + ' | ' + (mean?.toFixed(4) ?? '—') + ' | ' + (sigma?.toFixed(4) ?? '—') + ' | ' + count + ' |'),
-    '', '## 个性化模型', '',
-    ...(model ? ['训练集准确率：' + (model.accuracy * 100).toFixed(1) + '%，样本 ' + model.count + ' 帧，偏置 ' + model.bias.toFixed(4) + '。', '',
-      ...model.weights.map((weight,i) => '- ' + labels[i] + '：' + signed(weight))] : ['本次会话尚未训练模型。']),
     '', '## 提问记录', '',
     ...data.questions.map(q => '- ' + elapsed(q.time) + ' · ' + safeMarkdown(q.text) + ' · 潜伏期 ' + (q.latency === null ? '未检出' : q.latency.toFixed(0) + ' 毫秒')),
     '', '## 峰值事件', '',
-    ...(data.events.length ? data.events.map(e => '- ' + elapsed(e.time) + ' · 指数 ' + e.score.toFixed(0) + ' · ' + safeMarkdown(e.question) + ' · ' + e.reasons.join(' · ') + ' · ' + e.model) : ['本次会话没有达到抓拍条件的事件。'])
+    ...(data.events.length ? data.events.map(e => '- ' + elapsed(e.time) + ' · 指数 ' + e.score.toFixed(0) + ' · ' + safeMarkdown(e.question) + ' · ' + e.reasons.join(' · ')) : ['本次会话没有达到抓拍条件的事件。'])
   ].join('\n');
 }
 
