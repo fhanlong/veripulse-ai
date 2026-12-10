@@ -166,8 +166,10 @@ $('calibrate').onclick = () => {
 $('train').onclick = () => {
   if (!baseline.length) return;
   const t = performance.now();
-  job = {start:t, count:Number($('trainingLength').value), segment:-1, samples:[], groups:[]};
-  setPhase('training','准备采集第一段。');
+  job = {count:Number($('trainingLength').value), segment:0, segmentStarted:null, waitStarted:t,
+    samples:[], groups:[], current:[], retried:false};
+  if (source === 'demo') demo.set(0,t);
+  setPhase('training','第 1 / ' + job.count + ' 段 · 等待有效音画。');
 };
 
 function ask(t) {
@@ -203,37 +205,59 @@ function calibration(t, raw) {
 }
 
 function training(t, z) {
-  const age = t - job.start;
-  $('progress').value = Math.min(1, age / (job.count * 5000));
-  const segment = Math.floor(age / 5000);
-  if (segment >= job.count) {
-    const {samples, groups, count} = job;
-    job = null;
-    if (source === 'demo') demo.set(0,t);
-    const incomplete = groups.flatMap((frames,i) => frames < minimumTrainingFrames ? ['第 ' + (i + 1) + ' 段（' + frames + ' 帧）'] : []);
-    if (groups.length !== count || incomplete.length) {
-      setPhase('monitor','样本不足：' + (incomplete.join('、') || '有段落未采集') + '。每段至少需要 ' + minimumTrainingFrames + ' 帧。请保持面部入镜并重试。');
-      return;
+  if (job.segmentStarted === null) {
+    if (z.slice(0,5).every(Number.isFinite) && z[5] !== null) {
+      job.segmentStarted = t;
+      status('第 ' + (job.segment + 1) + ' / ' + job.count + ' 段 · ' + trainingPrompts[job.segment]);
+    } else if (t - job.waitStarted >= 18000) {
+      const segment = job.segment + 1;
+      job = null;
+      setPhase('monitor','样本不足：第 ' + segment + ' 段未检测到有效音画。请保持面部入镜并重试。');
     }
-    model = {...train(samples), segments:groups.map((frames,i) => ({label:i % 2, frames}))};
-    ui.model(model);
-    setPhase('monitor','训练完成。可在推理模式中切换至个性化模型。');
     return;
   }
-  if (segment !== job.segment) {
-    job.segment = segment;
-    job.groups[segment] = 0;
-    engine = new Features();
-    if (source === 'demo') demo.set(segment % 2 === 0 ? 0 : 1 + (Math.floor(segment / 2) % 2),t);
-    status('第 ' + (segment + 1) + ' / ' + job.count + ' 段 · ' + trainingPrompts[segment] + ' 等待有效音画。');
-  }
-  if (age % 5000 > 800 && z.slice(0,5).every(Number.isFinite) && z[5] !== null) {
-    job.samples.push({row:z,label:segment % 2});
-    job.groups[segment]++;
-    if (job.groups[segment] === minimumTrainingFrames) {
-      status('第 ' + (segment + 1) + ' / ' + job.count + ' 段 · ' + trainingPrompts[segment] + ' 样本已达标，请继续说到换题。');
+
+  const age = t - job.segmentStarted;
+  $('progress').value = (job.segment + Math.min(age / 5000,1)) / job.count;
+  if (age < 5000) {
+    if (age > 800 && z.slice(0,5).every(Number.isFinite) && z[5] !== null) {
+      job.current.push({row:z,label:job.segment % 2});
+      if (job.current.length === minimumTrainingFrames) {
+        status('第 ' + (job.segment + 1) + ' / ' + job.count + ' 段 · ' + trainingPrompts[job.segment] + ' 样本已达标，请继续说到换题。');
+      }
     }
+    return;
   }
+
+  if (job.current.length < minimumTrainingFrames) {
+    if (job.retried) {
+      const segment = job.segment + 1, frames = job.current.length;
+      job = null;
+      setPhase('monitor','样本不足：第 ' + segment + ' 段补录仅采到 ' + frames + ' 帧。请保持面部入镜并重试。');
+      return;
+    }
+    job.retried = true;
+    status('第 ' + (job.segment + 1) + ' 段需要补录。保持面部入镜，题目出现后继续说。');
+  } else {
+    job.samples.push(...job.current);
+    job.groups.push({label:job.segment % 2, frames:job.current.length});
+    job.segment++;
+    job.retried = false;
+    if (job.segment === job.count) {
+      model = {...train(job.samples), segments:job.groups};
+      job = null;
+      if (source === 'demo') demo.set(0,t);
+      ui.model(model);
+      setPhase('monitor','训练完成。可在推理模式中切换至个性化模型。');
+      return;
+    }
+    status('第 ' + (job.segment + 1) + ' / ' + job.count + ' 段 · 等待有效音画。');
+  }
+  job.current = [];
+  job.segmentStarted = null;
+  job.waitStarted = t;
+  engine = new Features();
+  if (source === 'demo') demo.set(job.segment % 2 === 0 ? 0 : 1 + (Math.floor(job.segment / 2) % 2),t);
 }
 
 function monitor(t,z,raw,signals) {
