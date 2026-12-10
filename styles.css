@@ -133,7 +133,7 @@ progress { width: 80px; flex: 0 1 80px; accent-color: var(--green); }
 .feature-label output { font: 12px var(--mono); color: var(--muted); }
 .track { background: #203642; height: 4px; border-radius: 5px; overflow: hidden; margin-top: 4px; }
 .fill { height: 100%; width: 0; border-radius: 5px; transition: width .12s linear; }
-footer { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+footer { display: flex; justify-content: flex-end; }
 #eventCount { color: var(--green); font-family: var(--mono); }
 dialog { width: min(620px, calc(100% - 28px)); max-height: min(78dvh, 700px); padding: 0; color: var(--text); }
 dialog::backdrop { background: #04080bdd; }
@@ -182,7 +182,6 @@ dialog[open] { display: flex; flex-direction: column; }
   .controls { padding: 7px; }
   .actions { grid-template-columns: 1fr 1fr; gap: 5px; }
   .question { grid-column: 1 / -1; grid-row: 1; }
-  footer { font-size: 10px; gap: 6px; }
   .footer-actions { gap: 4px; }
   .footer-actions button { padding-inline: 6px; font-size: 11px; }
 }
