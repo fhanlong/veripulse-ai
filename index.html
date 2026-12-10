@@ -11,19 +11,16 @@
 <body>
   <header class="top">
     <div class="brand"><span class="logo" aria-hidden="true">∿</span><div><strong>VeriPulse <em>AI</em></strong><h1>赛博审讯室</h1></div></div>
-    <div class="seg" aria-label="数据源">
-      <button id="demoSource" aria-pressed="true">模拟</button>
-      <button id="liveSource" aria-pressed="false">摄像头 + 麦克风</button>
-    </div>
+    <button id="liveSource" class="primary">连接摄像头和麦克风</button>
   </header>
   <main>
     <section class="controls" aria-label="校准与提问">
       <div class="actions">
-        <button id="calibrate">10 秒校准</button>
+        <button id="calibrate" disabled>10 秒校准</button>
         <div class="question"><label class="sr" for="question">提问内容</label><input id="question" type="text" maxlength="140"><button id="next">换题</button></div>
         <button id="ask" class="primary" disabled>提问并计时</button>
       </div>
-      <div class="status-line"><span id="sourceStatus" class="tag">模拟信号在线</span><p id="status" role="status">先完成 10 秒校准，再点击提问。</p><progress id="progress" max="1" value="0" aria-label="校准进度" hidden></progress></div>
+      <div class="status-line"><span id="sourceStatus" class="tag">设备未连接</span><p id="status" role="status">连接摄像头和麦克风后开始校准。</p><progress id="progress" max="1" value="0" aria-label="校准进度" hidden></progress></div>
     </section>
     <nav id="views" aria-label="仪表盘视图">
       <button type="button" aria-pressed="true" aria-controls="telemetry" data-view="telemetry">实时曲线</button>
@@ -32,8 +29,8 @@
     </nav>
     <div class="dashboard" data-view="telemetry">
       <section class="panel sensor" id="sensor">
-        <header><h2>音画监测</h2><span id="sensorBadge" class="tag">合成输入</span></header>
-        <div class="view"><video id="video" autoplay muted playsinline hidden></video><canvas id="mesh" hidden></canvas><canvas id="avatar" width="540" height="400" aria-label="动态虚拟人脸网格"></canvas></div>
+        <header><h2>音画监测</h2><span id="sensorBadge" class="tag">等待连接</span></header>
+        <div class="view"><video id="video" autoplay muted playsinline hidden></video><canvas id="mesh" hidden></canvas><p id="cameraPlaceholder" class="placeholder">连接设备后显示摄像头画面</p></div>
         <div class="readouts"><div>语音活动<strong id="vad">—</strong></div><div>基频<strong id="pitch">—</strong></div></div>
       </section>
       <section class="panel telemetry" id="telemetry">

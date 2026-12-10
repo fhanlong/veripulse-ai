@@ -128,9 +128,9 @@ export function createUI() {
   };
 }
 
-export function capture(mode) {
-  const source = mode === 'demo' ? $('avatar') : $('video');
-  if (mode === 'live' && source.readyState < 2) return null;
+export function capture() {
+  const source = $('video');
+  if (source.readyState < 2) return null;
   const image = document.createElement('canvas');
   image.width = 320; image.height = 210;
   const c = image.getContext('2d');
@@ -139,9 +139,9 @@ export function capture(mode) {
   const h = source.videoHeight || source.height;
   if (!w || !h) return null;
   const factor = Math.min(320/w,210/h), x = (320-w*factor)/2, y = (210-h*factor)/2;
-  if (mode === 'live') { c.translate(320,0); c.scale(-1,1); }
+  c.translate(320,0); c.scale(-1,1);
   c.drawImage(source,x,y,w*factor,h*factor);
-  if (mode === 'live' && $('mesh').width === w) c.drawImage($('mesh'),x,y,w*factor,h*factor);
+  if ($('mesh').width === w) c.drawImage($('mesh'),x,y,w*factor,h*factor);
   return image.toDataURL('image/jpeg',0.74);
 }
 
