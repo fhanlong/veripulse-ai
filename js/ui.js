@@ -4,12 +4,6 @@ export const $ = id => document.getElementById(id);
 export const elapsed = ms => (ms / 1000).toFixed(1) + ' 秒';
 const signed = value => value === null ? '—' : (value >= 0 ? '+' : '') + value.toFixed(2);
 const palette = ['#64f2c1','#65b8fa','#f6bd6a','#af9cf9'];
-const questions = [
-  '如果你能把一件物品带进外太空，会带什么？',
-  '你上一次迟到时，路上发生了什么？',
-  '请描述你昨天回家经过的第一个路口。',
-  '如果昨晚收到一封匿名信，它会写什么？'
-];
 
 function element(tag, value, className) {
   const node = document.createElement(tag);
@@ -88,13 +82,6 @@ export function drawChart(canvas, t, rows, marks) {
 export function createUI() {
   const bars = labels.map(label => bar(label));
   $('features').append(...bars.map(item => item.row));
-  let questionIndex = -1;
-  function next() {
-    questionIndex = (questionIndex + 1) % questions.length;
-    $('question').value = questions[questionIndex];
-  }
-  $('next').onclick = next;
-  next();
   const dashboard = document.querySelector('.dashboard');
   const buttons = Array.from($('views').querySelectorAll('button'));
   function view(name) {

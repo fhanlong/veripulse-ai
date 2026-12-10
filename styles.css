@@ -76,8 +76,8 @@ main {
 .controls, .panel, dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
 .controls { padding: 11px 13px 8px; min-width: 0; }
 .actions { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; }
-.question { min-width: 0; display: flex; gap: 6px; }
-.question input { flex: 1; width: 0; min-width: 0; background: #0c151e; }
+.question { min-width: 0; }
+.question input { width: 100%; background: #0c151e; }
 .status-line { display: flex; align-items: center; gap: 8px; margin-top: 7px; color: var(--muted); font-size: 12px; }
 .status-line p { min-width: 0; overflow-wrap: anywhere; }
 progress { width: 80px; flex: 0 1 80px; accent-color: var(--green); }
