@@ -48,7 +48,8 @@ button[aria-pressed=true] { color: var(--green); background: #193b33; border-col
   justify-content: space-between;
   gap: 10px;
 }
-.brand, .footer-actions, .report-options { display: flex; align-items: center; gap: 7px; }
+.brand, .top-actions, .footer-actions, .report-options { display: flex; align-items: center; gap: 7px; }
+.top-actions { min-width: 0; }
 .brand { gap: 10px; line-height: 1.15; white-space: nowrap; }
 .brand strong { font-size: 22px; }
 .brand em { color: var(--green); font-style: normal; }
@@ -137,6 +138,11 @@ footer { display: flex; justify-content: space-between; align-items: center; gap
 dialog { width: min(620px, calc(100% - 28px)); max-height: min(78dvh, 700px); padding: 0; color: var(--text); }
 dialog::backdrop { background: #04080bdd; }
 dialog[open] { display: flex; flex-direction: column; }
+.guide-content { min-height: 0; overflow: auto; padding: 14px; }
+.guide-steps { display: grid; gap: 12px; margin: 0; padding-inline-start: 23px; }
+.guide-steps li::marker { color: var(--green); font-weight: 700; }
+.guide-steps p { margin-top: 3px; color: var(--muted); }
+.guide-note { margin-top: 14px; padding-top: 11px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
 #gallery { overflow: auto; padding: 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr)); gap: 8px; }
 .empty { color: var(--muted); padding: 5px; }
 .event { border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
@@ -166,7 +172,10 @@ dialog[open] { display: flex; flex-direction: column; }
   #features { grid-template: repeat(4, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); column-gap: 12px; }
 }
 @media (max-width: 500px) {
-  .top { padding: 8px 9px; }
+  .top { padding: 8px 9px; gap: 6px; }
+  .top-actions { gap: 4px; }
+  .top-actions button { font-size: 12px; padding-inline: 6px; }
+  #liveSource { white-space: normal; }
   .logo { width: 31px; height: 34px; }
   .brand { gap: 6px; }
   .brand strong { font-size: 16px; }

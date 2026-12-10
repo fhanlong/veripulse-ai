@@ -11,7 +11,10 @@
 <body>
   <header class="top">
     <div class="brand"><span class="logo" aria-hidden="true">∿</span><div><strong>VeriPulse <em>AI</em></strong><h1>赛博审讯室</h1></div></div>
-    <button id="liveSource" class="primary">连接摄像头和麦克风</button>
+    <div class="top-actions">
+      <button id="guideButton" type="button" aria-haspopup="dialog" aria-controls="guideDialog">怎么用</button>
+      <button id="liveSource" class="primary">连接摄像头和麦克风</button>
+    </div>
   </header>
   <main>
     <section class="controls" aria-label="校准与提问">
@@ -52,6 +55,18 @@
       <div class="footer-actions"><button id="evidenceButton">抓拍 <span id="eventCount">0</span></button><button id="endSession" class="primary" hidden>结束记录</button></div>
     </footer>
   </main>
+  <dialog id="guideDialog" aria-labelledby="guideTitle">
+    <header><h2 id="guideTitle">怎么用</h2><form method="dialog"><button>关闭</button></form></header>
+    <div class="guide-content">
+      <ol class="guide-steps">
+        <li><strong>连接设备</strong><p>点击右上角的「连接摄像头和麦克风」，在浏览器提示中选择允许。</p></li>
+        <li><strong>说话 10 秒</strong><p>让脸完整入镜，点击「10 秒校准」，用平常的语速说说今天吃了什么，直到倒计时结束。</p></li>
+        <li><strong>念完问题再点计时</strong><p>可以直接改输入框里的问题。念完后，在对方开口前点击「提问完毕后开始计时」。页面会显示从点击到检测到开口的时间。</p></li>
+        <li><strong>结束后下载报告</strong><p>点击「结束记录」。选 TXT 用记事本阅读，或下载 JSON 查看原始数据。关掉弹窗后，可以点「本次报告」重新打开。</p></li>
+      </ol>
+      <p class="guide-note">如果设备连不上，请检查浏览器的摄像头和麦克风权限，再重新连接。</p>
+    </div>
+  </dialog>
   <dialog id="evidenceDialog" aria-labelledby="evidenceTitle">
     <header><h2 id="evidenceTitle">峰值抓拍</h2><form method="dialog"><button>关闭</button></form></header>
     <div id="gallery"><p class="empty">暂无抓拍。综合压力超过 70 并持续至少 0.6 秒时自动记录。</p></div>

@@ -89,6 +89,7 @@ export function createUI() {
     buttons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.view === name)));
   }
   buttons.forEach(button => button.onclick = () => view(button.dataset.view));
+  $('guideButton').onclick = () => $('guideDialog').showModal();
   $('evidenceButton').onclick = () => $('evidenceDialog').showModal();
   return {
     view,
