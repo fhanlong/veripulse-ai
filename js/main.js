@@ -15,6 +15,7 @@ let engine, fusion, epoch, baseline, model, phase, trace, events, questions;
 let lastAudio, lastFeature, lastDraw, highSince, lastCapture, peak;
 let currentAudio, currentFace, job;
 const status = message => { $('status').textContent = message; };
+const minimumTrainingFrames = 8;
 const baselinePrompt = '请平静说出今天的早餐和现在的时间，并继续用平常语速描述一件日常小事。';
 const trainingPrompts = [
   '真实陈述：说出你今天到过的一个地点。',
@@ -209,11 +210,12 @@ function training(t, z) {
     const {samples, groups, count} = job;
     job = null;
     if (source === 'demo') demo.set(0,t);
-    if (groups.filter(n => n >= 15).length !== count) {
-      setPhase('monitor','部分训练段的有效音画样本不足。请保持面部入镜并按提示说话后重试。');
+    const incomplete = groups.flatMap((frames,i) => frames < minimumTrainingFrames ? ['第 ' + (i + 1) + ' 段（' + frames + ' 帧）'] : []);
+    if (groups.length !== count || incomplete.length) {
+      setPhase('monitor','样本不足：' + (incomplete.join('、') || '有段落未采集') + '。每段至少需要 ' + minimumTrainingFrames + ' 帧。请保持面部入镜并重试。');
       return;
     }
-    model = train(samples);
+    model = {...train(samples), segments:groups.map((frames,i) => ({label:i % 2, frames}))};
     ui.model(model);
     setPhase('monitor','训练完成。可在推理模式中切换至个性化模型。');
     return;
@@ -223,11 +225,14 @@ function training(t, z) {
     job.groups[segment] = 0;
     engine = new Features();
     if (source === 'demo') demo.set(segment % 2 === 0 ? 0 : 1 + (Math.floor(segment / 2) % 2),t);
-    status('第 ' + (segment + 1) + ' / ' + job.count + ' 段 · ' + trainingPrompts[segment]);
+    status('第 ' + (segment + 1) + ' / ' + job.count + ' 段 · ' + trainingPrompts[segment] + ' 等待有效音画。');
   }
   if (age % 5000 > 800 && z.slice(0,5).every(Number.isFinite) && z[5] !== null) {
     job.samples.push({row:z,label:segment % 2});
     job.groups[segment]++;
+    if (job.groups[segment] === minimumTrainingFrames) {
+      status('第 ' + (segment + 1) + ' / ' + job.count + ' 段 · ' + trainingPrompts[segment] + ' 样本已达标，请继续说到换题。');
+    }
   }
 }
 
