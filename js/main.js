@@ -10,7 +10,7 @@ let connected = false, starting = false, generation = 0;
 let stream, context, vision, audio;
 let engine, fusion, epoch, baseline, phase, trace, events, questions;
 let lastAudio, lastFeature, lastDraw, highSince, lastCapture, peak;
-let currentAudio, currentFace, job;
+let currentAudio, currentFace, job, endedAt;
 const status = message => { $('status').textContent = message; };
 const baselinePrompt = '请平静说出今天的早餐和现在的时间，并继续用平常语速描述一件日常小事。';
 
@@ -18,6 +18,7 @@ function syncControls() {
   const busy = starting || phase === 'calibration';
   $('calibrate').disabled = busy || !connected;
   $('ask').disabled = busy || !connected || !baseline.length;
+  $('endSession').hidden = !connected || phase !== 'monitor';
   $('liveSource').disabled = starting;
   $('liveSource').textContent = starting ? '正在连接…' : connected ? '断开设备' : '连接摄像头和麦克风';
   $('liveSource').classList.toggle('primary',!connected);
@@ -41,9 +42,11 @@ function reset(t) {
   engine = new Features(); fusion = new Fusion();
   epoch = t; baseline = []; trace = []; events = []; questions = [];
   currentAudio = currentFace = null; job = null; peak = null; highSince = null;
+  endedAt = null;
   lastAudio = lastFeature = lastDraw = lastCapture = -Infinity;
   ui.events(events); ui.features(empty());
   $('score').textContent = '—';
+  $('vad').textContent = $('pitch').textContent = $('latency').textContent = '—';
   setPhase('ready', connected ? '摄像头和麦克风已连接，可以开始校准。' : '连接摄像头和麦克风后开始校准。');
 }
 
@@ -57,11 +60,12 @@ function closeMedia() {
 
 function disconnect(message = '设备已断开，仍可导出这次会话的报告。') {
   generation++;
+  if (connected) endedAt = performance.now();
   connected = starting = false;
   closeMedia();
   currentAudio = currentFace = job = null;
-  ui.features(empty());
-  $('score').textContent = '—';
+  $('vad').textContent = $('pitch').textContent = '—';
+  if (questions.at(-1)?.mark.latency === null) $('latency').textContent = '未检测到';
   setPhase('ready',message);
 }
 
@@ -147,6 +151,10 @@ function ask(t) {
   status('已标记提问结束时刻。等待下一次语音起点。');
 }
 $('ask').onclick = () => ask(performance.now());
+$('endSession').onclick = () => {
+  disconnect('记录已结束，可以导出本次报告。');
+  $('reportDialog').showModal();
+};
 
 
 function calibration(t, raw) {
@@ -169,7 +177,7 @@ function calibration(t, raw) {
     return;
   }
   baseline = result;
-  setPhase('monitor','基线已建立，可以提问并计时。');
+  setPhase('monitor','基线已建立。念完问题后，点击「问完了，开始计时」。');
 }
 
 function monitor(t,z,raw,signals) {
@@ -201,6 +209,11 @@ function monitor(t,z,raw,signals) {
 }
 
 function update(t) {
+  if (t - lastDraw >= 32) {
+    drawChart($('chart'),endedAt ?? t,trace.slice(-225),questions.slice(-100));
+    lastDraw = t;
+  }
+  if (!connected) return;
   let face;
   try {
     face = vision?.read();
@@ -221,10 +234,6 @@ function update(t) {
   } catch {
     disconnect('传感器读取失败，可以重新连接设备。');
     return;
-  }
-  if (t - lastDraw >= 32) {
-    drawChart($('chart'),t,trace.slice(-225),questions.slice(-100));
-    lastDraw = t;
   }
   if (t - lastFeature < 98) return;
   lastFeature = t;

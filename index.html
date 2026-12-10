@@ -18,7 +18,7 @@
       <div class="actions">
         <button id="calibrate" disabled>10 秒校准</button>
         <div class="question"><label class="sr" for="question">提问内容</label><input id="question" type="text" maxlength="140" value="如果你能把一件物品带进外太空，会带什么？"></div>
-        <button id="ask" class="primary" disabled>提问并计时</button>
+        <button id="ask" class="primary" disabled>问完了，开始计时</button>
       </div>
       <div class="status-line"><span id="sourceStatus" class="tag">设备未连接</span><p id="status" role="status">连接摄像头和麦克风后开始校准。</p><progress id="progress" max="1" value="0" aria-label="校准进度" hidden></progress></div>
     </section>
@@ -49,7 +49,7 @@
     </div>
     <footer>
       <p>音画在本机处理。结果仅供实验参考，不能作为测谎依据。</p>
-      <div class="footer-actions"><button id="evidenceButton">抓拍 <span id="eventCount">0</span></button><button id="reportButton">导出报告</button></div>
+      <div class="footer-actions"><button id="evidenceButton">抓拍 <span id="eventCount">0</span></button><button id="endSession" class="primary" hidden>结束记录</button><button id="reportButton">导出报告</button></div>
     </footer>
   </main>
   <dialog id="evidenceDialog" aria-labelledby="evidenceTitle">
@@ -58,7 +58,7 @@
   </dialog>
   <dialog id="reportDialog" aria-labelledby="reportTitle">
     <header><h2 id="reportTitle">导出报告</h2><form method="dialog"><button>关闭</button></form></header>
-    <div class="report-options"><button id="md">Markdown 摘要</button><button id="json">JSON 数据</button></div>
+    <div class="report-options"><button id="md" autofocus>Markdown 摘要</button><button id="json">JSON 数据</button></div>
   </dialog>
 </body>
 </html>
