@@ -177,7 +177,7 @@ function calibration(t, raw) {
     return;
   }
   baseline = result;
-  setPhase('monitor','基线已建立。念完问题后，点击「问完了，开始计时」。');
+  setPhase('monitor','基线已建立。请先念完问题，再点击计时按钮。');
 }
 
 function monitor(t,z,raw,signals) {
